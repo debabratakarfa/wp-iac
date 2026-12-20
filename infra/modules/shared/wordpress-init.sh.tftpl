@@ -1,0 +1,135 @@
+#!/bin/bash
+# WordPress bootstrap script, shared by the AWS, GCP and Linode modules.
+#
+# This file is rendered by OpenTofu's templatefile() before it reaches the server:
+#   * ${"$"}{name} is a template variable and is replaced at plan time.
+#   * Shell variables must be written as $NAME (no braces), or as $${NAME}
+#     when braces are needed, so templatefile() leaves them alone.
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+
+# GCP runs startup scripts on every boot; only install once.
+if [ -f /var/www/html/wp-config.php ]; then
+  echo "WordPress already installed, skipping bootstrap."
+  exit 0
+fi
+
+# --- Packages ---------------------------------------------------------------
+apt-get update
+apt-get upgrade -y
+apt-get install -y wget unzip curl mysql-client software-properties-common apache2
+
+# Ubuntu 22.04 only ships PHP 8.1
+add-apt-repository -y ppa:ondrej/php
+apt-get update
+
+PHP_VERSION=8.5
+apt-get install -y \
+  libapache2-mod-php$PHP_VERSION \
+  php$PHP_VERSION \
+  php$PHP_VERSION-mysql \
+  php$PHP_VERSION-xml \
+  php$PHP_VERSION-curl \
+  php$PHP_VERSION-mbstring \
+  php$PHP_VERSION-gd \
+  php$PHP_VERSION-intl \
+  php$PHP_VERSION-zip
+
+a2enmod rewrite
+
+# --- Database ---------------------------------------------------------------
+# Credentials live in a root-only option file so they never appear in `ps`.
+cat > /root/.wp-db.cnf <<'EOF'
+[client]
+host="${db_host}"
+port=${db_port}
+user="${replace(replace(db_user, "\\", "\\\\"), "\"", "\\\"")}"
+password="${replace(replace(db_password, "\\", "\\\\"), "\"", "\\\"")}"
+%{ if db_ssl ~}
+ssl-mode=REQUIRED
+%{ endif ~}
+EOF
+chmod 600 /root/.wp-db.cnf
+
+# The database may still be starting, or (on Linode) its allow-list may not
+# include this server yet. Retry for up to 15 minutes.
+for attempt in $(seq 1 90); do
+  if mysql --defaults-extra-file=/root/.wp-db.cnf -e "SELECT 1" >/dev/null 2>&1; then
+    break
+  fi
+  echo "Waiting for database (attempt $attempt/90)..."
+  sleep 10
+done
+mysql --defaults-extra-file=/root/.wp-db.cnf \
+  -e 'CREATE DATABASE IF NOT EXISTS `${db_name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'
+
+# --- WordPress --------------------------------------------------------------
+cd /var/www/html
+rm -f index.html
+%{ if wordpress_version == "latest" ~}
+wget -q -O wordpress.tar.gz https://wordpress.org/latest.tar.gz
+%{ else ~}
+wget -q -O wordpress.tar.gz https://wordpress.org/wordpress-${wordpress_version}.tar.gz
+%{ endif ~}
+tar -xzf wordpress.tar.gz --strip-components=1
+rm wordpress.tar.gz
+
+# Quoted heredoc: the shell does not touch $ or backticks in here, so
+# passwords with special characters are written as-is.
+cat > wp-config.php <<'EOF'
+<?php
+define('DB_NAME', '${db_name}');
+define('DB_USER', '${replace(replace(db_user, "\\", "\\\\"), "'", "\\'")}');
+define('DB_PASSWORD', '${replace(replace(db_password, "\\", "\\\\"), "'", "\\'")}');
+define('DB_HOST', '${db_host}:${db_port}');
+define('DB_CHARSET', 'utf8mb4');
+define('DB_COLLATE', '');
+%{ if db_ssl ~}
+// Encrypted connection. WordPress cannot load a CA bundle, so the server
+// certificate is not verified (the clouds sign it with a private CA).
+define('MYSQL_CLIENT_FLAGS', MYSQLI_CLIENT_SSL | MYSQLI_CLIENT_SSL_DONT_VERIFY_SERVER_CERT);
+%{ endif ~}
+
+/* SALTS */
+
+$table_prefix = 'wp_';
+
+define('WP_DEBUG', false);
+
+if ( ! defined( 'ABSPATH' ) ) {
+	define( 'ABSPATH', __DIR__ . '/' );
+}
+
+require_once ABSPATH . 'wp-settings.php';
+EOF
+
+# Unique authentication keys and salts for this site
+curl -fsS https://api.wordpress.org/secret-key/1.1/salt/ > /tmp/wp-salts
+sed -i '/\/\* SALTS \*\//r /tmp/wp-salts' wp-config.php
+rm -f /tmp/wp-salts
+
+chown -R www-data:www-data /var/www/html
+find /var/www/html -type d -exec chmod 755 {} +
+find /var/www/html -type f -exec chmod 644 {} +
+chmod 640 /var/www/html/wp-config.php
+
+# --- Apache -----------------------------------------------------------------
+cat > /etc/apache2/sites-available/wordpress.conf <<'EOF'
+<VirtualHost *:80>
+    DocumentRoot /var/www/html
+    <Directory /var/www/html>
+        Options FollowSymLinks
+        AllowOverride All
+        Require all granted
+    </Directory>
+    ErrorLog $${APACHE_LOG_DIR}/wordpress-error.log
+    CustomLog $${APACHE_LOG_DIR}/wordpress-access.log combined
+</VirtualHost>
+EOF
+
+a2dissite 000-default
+a2ensite wordpress
+apache2ctl configtest
+systemctl restart apache2
+
+echo "WordPress bootstrap completed."

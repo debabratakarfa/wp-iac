@@ -1,0 +1,108 @@
+# .gitignore for TrueWordPress Project
+
+# OpenTofu files
+# (environment .tfvars files under infra/environments ARE committed: they hold
+#  no secrets. Provider lock files (.terraform.lock.hcl) are committed too.)
+*.tfstate
+*.tfstate.*
+terraform.tfstate.d/
+.terraform/
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+*.auto.tfvars
+*.auto.tfvars.json
+*.secret.tfvars
+.env
+*.tfplan
+
+# IDE and text editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+*.sublime-project
+*.sublime-workspace
+.vim/
+
+# Logs
+*.log
+logs/
+*.log.*
+
+# Local development
+local.env
+.env.local
+.env.*.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# Backup files
+*.backup
+*.bak
+*.orig
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Database
+*.sqlite
+*.sqlite3
+
+# Secrets
+**/secrets/
+**/keys/
+**/.ssh/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Cloud credentials
+google-cloud-credentials.json
+service-account-key.json
+gcp-*.json
+aws-credentials
+
+# Build outputs
+build/
+dist/
+*.egg-info/
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE temp files
+.vscode/settings.json.bak
+.idea/workspace.xml
+
+# Session files
+.session/
+
+# Private documentation
+docs/private/
+docs/secrets-example.md
+PERSONAL_NOTES.md
+
+# Archived deployments
+archive/
+old_deployments/
+
+# Generated files
+plan.json
+apply.json
