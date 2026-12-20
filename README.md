@@ -14,7 +14,7 @@ Each cloud is a separate stack with its own state, so you can deploy to one clou
 | Database | RDS MySQL 8.0 | Cloud SQL MySQL 8.0, private IP | Managed MySQL 8 |
 | HTTPS | Set `certificate_arn` (ACM) | Not yet | Not yet |
 
-Every server runs the same bootstrap script ([`infra/modules/shared/wordpress-init.sh.tftpl`](infra/modules/shared/wordpress-init.sh.tftpl)). It installs Apache, PHP 8.5 and WordPress, creates the database if needed, and writes `wp-config.php` with unique salts.
+Every server runs the same bootstrap script ([`infra/modules/shared/wordpress-init.sh.tftpl`](infra/modules/shared/wordpress-init.sh.tftpl)). It installs nginx, PHP-FPM 8.5 and WordPress, creates the database if needed, and writes `wp-config.php` with unique salts.
 
 ### Environment sizes
 

@@ -13,7 +13,7 @@ TrueWordPress deploys the same WordPress setup on AWS, Google Cloud or Linode. E
          ┌─────┴─────┐
    ┌─────▼────┐ ┌────▼─────┐
    │ WordPress│ │ WordPress│   1 server (dev, staging) or 2 (production)
-   │  server  │ │  server  │   Ubuntu 22.04, Apache, PHP 8.5
+   │  server  │ │  server  │   Ubuntu 22.04, nginx, PHP-FPM 8.5
    └─────┬────┘ └────┬─────┘
          └─────┬─────┘
         ┌──────▼──────┐
@@ -88,12 +88,12 @@ The stack chooses sizes from `environment` (`local.sizing` in `stacks/<cloud>/ma
 Every server runs `infra/modules/shared/wordpress-init.sh.tftpl` on first boot. It's rendered by `templatefile()` with the database details for that cloud. The script:
 
 1. exits immediately if WordPress is already installed (GCP reruns startup scripts on every boot)
-2. installs Apache and PHP 8.5 (from `ppa:ondrej/php`, since Ubuntu 22.04 ships 8.1)
+2. installs nginx and PHP-FPM 8.5 (from `ppa:ondrej/php`, since Ubuntu 22.04 ships 8.1)
 3. writes database credentials to `/root/.wp-db.cnf` (mode 600)
 4. waits up to 15 minutes for the database, then creates the WordPress database if it doesn't exist
 5. downloads WordPress (`latest` or a pinned version)
 6. writes `wp-config.php` with unique salts from api.wordpress.org, and TLS client flags where the database requires them
-7. configures and restarts Apache
+7. configures nginx (WordPress permalinks, blocks dotfiles and `wp-config.php`, 64 MB uploads) and starts nginx and PHP-FPM
 
 Passwords are written using quoted heredocs and escaped for PHP and MySQL option files, so special characters are safe. `scripts/check-bootstrap.sh` tests this.
 

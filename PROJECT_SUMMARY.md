@@ -6,7 +6,7 @@
 
 ## What it is
 
-Infrastructure as Code that deploys WordPress (Apache, PHP 8.5, managed MySQL, load balancer) on AWS, Google Cloud or Linode, in dev, staging and production sizes. See [README.md](README.md) for usage and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design.
+Infrastructure as Code that deploys WordPress (nginx, PHP-FPM 8.5, managed MySQL, load balancer) on AWS, Google Cloud or Linode, in dev, staging and production sizes. See [README.md](README.md) for usage and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design.
 
 ## Verified locally
 
@@ -17,7 +17,7 @@ Infrastructure as Code that deploys WordPress (Apache, PHP 8.5, managed MySQL, l
 | Bootstrap script: renders, `bash -n`, escaping, shellcheck | Pass |
 | tflint | Clean |
 | Trivy (HIGH/CRITICAL) | Clean; 4 accepted AWS findings documented in code |
-| Floci (AWS module against a local AWS emulator) | 23 resources applied and destroyed |
+| Floci (AWS module against a local AWS emulator) | 23 resources applied; bootstrap ran in an Ubuntu 24.04 container and WordPress loaded through nginx |
 
 Not yet verified: a real deploy on any cloud. GCP and Linode can only be checked locally with mock providers, since no emulator exists for them.
 
@@ -53,6 +53,9 @@ Not yet verified: a real deploy on any cloud. GCP and Linode can only be checked
 - AWS: parameter group was created but never attached to RDS.
 - AWS: subnets were hard-coded to 10.0.x.x whatever `vpc_cidr` said.
 - Bootstrap: `wp-config.php` shipped with placeholder salts; passwords with `$` or `'` broke it; GCP reran the install on every boot.
+
+### Web server
+- Apache + mod_php → nginx + PHP-FPM 8.5. The nginx site handles permalinks, blocks dotfiles and `wp-config.php`, allows 64 MB uploads, and caches static files for 30 days.
 
 ### Security
 - No passwords in files: `TF_VAR_db_password` (minimum 12 characters, validated)

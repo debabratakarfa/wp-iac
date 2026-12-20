@@ -17,16 +17,16 @@ fi
 # --- Packages ---------------------------------------------------------------
 apt-get update
 apt-get upgrade -y
-apt-get install -y wget unzip curl mysql-client software-properties-common apache2
+apt-get install -y wget unzip curl mysql-client software-properties-common nginx
 
 # Ubuntu 22.04 only ships PHP 8.1
 add-apt-repository -y ppa:ondrej/php
 apt-get update
 
+# php-fpm only: the plain php metapackage would pull in Apache
 PHP_VERSION=8.5
 apt-get install -y \
-  libapache2-mod-php$PHP_VERSION \
-  php$PHP_VERSION \
+  php$PHP_VERSION-fpm \
   php$PHP_VERSION-mysql \
   php$PHP_VERSION-xml \
   php$PHP_VERSION-curl \
@@ -35,7 +35,13 @@ apt-get install -y \
   php$PHP_VERSION-intl \
   php$PHP_VERSION-zip
 
-a2enmod rewrite
+cat > /etc/php/$PHP_VERSION/fpm/conf.d/99-wordpress.ini <<'EOF'
+upload_max_filesize = 64M
+post_max_size = 64M
+memory_limit = 256M
+max_execution_time = 120
+expose_php = Off
+EOF
 
 # --- Database ---------------------------------------------------------------
 # Credentials live in a root-only option file so they never appear in `ps`.
@@ -113,28 +119,59 @@ find /var/www/html -type d -exec chmod 755 {} +
 find /var/www/html -type f -exec chmod 644 {} +
 chmod 640 /var/www/html/wp-config.php
 
-# --- Apache -----------------------------------------------------------------
-cat > /etc/apache2/sites-available/wordpress.conf <<'EOF'
-<VirtualHost *:80>
-    DocumentRoot /var/www/html
-    <Directory /var/www/html>
-        Options FollowSymLinks
-        AllowOverride All
-        Require all granted
-    </Directory>
-    ErrorLog $${APACHE_LOG_DIR}/wordpress-error.log
-    CustomLog $${APACHE_LOG_DIR}/wordpress-access.log combined
-</VirtualHost>
+# --- nginx ------------------------------------------------------------------
+# nginx variables ($uri, $args, ...) are left alone by templatefile(), and by
+# the shell because the heredoc is quoted.
+cat > /etc/nginx/sites-available/wordpress <<'EOF'
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name _;
+
+    root /var/www/html;
+    index index.php;
+
+    client_max_body_size 64M;
+    server_tokens off;
+
+    location / {
+        try_files $uri $uri/ /index.php?$args;
+    }
+
+    location ~ \.php$ {
+        # The snippet already has try_files $fastcgi_script_name =404
+        include snippets/fastcgi-php.conf;
+        fastcgi_pass unix:/run/php/php8.5-fpm.sock;
+    }
+
+    # nginx ignores .htaccess; never serve dotfiles or the config file
+    location ~ /\.(?!well-known) {
+        deny all;
+    }
+    location = /wp-config.php {
+        deny all;
+    }
+
+    location ~* \.(css|js|gif|jpe?g|png|svg|webp|ico|woff2?)$ {
+        expires 30d;
+        access_log off;
+    }
+
+    access_log /var/log/nginx/wordpress-access.log;
+    error_log  /var/log/nginx/wordpress-error.log;
+}
 EOF
 
-a2dissite 000-default
-a2ensite wordpress
-apache2ctl configtest
+rm -f /etc/nginx/sites-enabled/default
+ln -sf /etc/nginx/sites-available/wordpress /etc/nginx/sites-enabled/wordpress
+nginx -t
 if [ -d /run/systemd/system ]; then
-  systemctl restart apache2
+  systemctl enable php$PHP_VERSION-fpm nginx
+  systemctl restart php$PHP_VERSION-fpm nginx
 else
   # No systemd (e.g. the Floci emulator runs the server as a container)
-  apache2ctl -k restart || apache2ctl start
+  php-fpm$PHP_VERSION -D
+  nginx -s reload 2>/dev/null || nginx
 fi
 
 echo "WordPress bootstrap completed."

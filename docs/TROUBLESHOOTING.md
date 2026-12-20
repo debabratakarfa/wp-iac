@@ -103,11 +103,12 @@ database's access controls list the server's public IP.
 # SSH into instance
 ssh -i key.pem ubuntu@instance-ip
 
-# Check Apache status
-sudo systemctl status apache2
+# Check nginx and PHP-FPM
+sudo systemctl status nginx php8.5-fpm
+sudo nginx -t
 
 # Check error logs
-sudo tail -f /var/log/apache2/error.log
+sudo tail -f /var/log/nginx/wordpress-error.log /var/log/php8.5-fpm.log
 
 # Test the database connection with the credentials the bootstrap script used
 sudo mysql --defaults-extra-file=/root/.wp-db.cnf -e "SHOW DATABASES"
@@ -124,8 +125,9 @@ sudo cat /var/www/html/wp-config.php | grep "DB_"
 # Check target group health (AWS)
 aws elbv2 describe-target-health --target-group-arn arn:aws:elasticloadbalancing:...
 
-# SSH to instance and verify Apache
-sudo systemctl status apache2
+# SSH to instance and verify nginx answers locally
+sudo systemctl status nginx php8.5-fpm
+curl -sI http://localhost/
 
 # Check security groups allow traffic
 aws ec2 describe-security-groups --group-ids sg-xxxxx
@@ -369,8 +371,8 @@ UPDATE wp_users SET user_pass=MD5('newpassword') WHERE ID=1;
 #      infra/environments/<env>/aws.tfvars. HTTP then redirects to HTTPS.
 # GCP / Linode: HTTPS is not built in yet. On a single Linode server you can
 #      add certbot to infra/modules/shared/wordpress-init.sh.tftpl:
-apt-get install -y certbot python3-certbot-apache
-certbot --apache -d yourdomain.com --non-interactive --agree-tos -m admin@example.com
+apt-get install -y certbot python3-certbot-nginx
+certbot --nginx -d yourdomain.com --non-interactive --agree-tos -m admin@example.com
 ```
 
 #### Issue: "CORS errors"
@@ -381,9 +383,9 @@ certbot --apache -d yourdomain.com --non-interactive --agree-tos -m admin@exampl
 # Add to wp-config.php
 define('ALLOW_UNFILTERED_UPLOADS', true);
 
-# Or configure Apache CORS
-# Add to apache2.conf
-Header set Access-Control-Allow-Origin "*"
+# Or set the header in nginx: add inside the server block of
+# /etc/nginx/sites-available/wordpress, then: sudo nginx -t && sudo systemctl reload nginx
+add_header Access-Control-Allow-Origin "https://your-other-site.example";
 ```
 
 ## Performance Issues
@@ -407,20 +409,18 @@ OPTIMIZE TABLE wp_comments;
 ALTER TABLE wp_posts ADD INDEX post_type_index (post_type);
 ```
 
-#### Issue: "Apache using too much memory"
-**Problem**: PHP processes consuming memory
+#### Issue: "PHP-FPM using too much memory"
+**Problem**: Too many PHP worker processes for the server size
 
 **Solution**:
 ```bash
-# Reduce PHP processes
-sudo nano /etc/php/8.5/apache2/php.ini
-max_execution_time = 30
-memory_limit = 128M
+# Fewer workers: edit the pool, e.g. pm.max_children = 5 on a 1 GB server
+sudo nano /etc/php/8.5/fpm/pool.d/www.conf
 
-# Or use PHP-FPM instead
-sudo a2enmod proxy_fcgi setenvif
-sudo a2enconf php* 
-sudo systemctl restart apache2
+# Lower per-request limits (the bootstrap script sets 256M / 120s here)
+sudo nano /etc/php/8.5/fpm/conf.d/99-wordpress.ini
+
+sudo systemctl restart php8.5-fpm
 ```
 
 #### Issue: "Disk space running out"
@@ -434,7 +434,7 @@ du -sh /var/www/html/*
 
 # Clean WordPress cache/logs
 rm -rf /var/www/html/wp-content/cache/*
-rm -f /var/log/apache2/*.log.*
+rm -f /var/log/nginx/*.log.*
 
 # Or increase volume
 # AWS: Modify EBS volume

@@ -33,8 +33,10 @@ grep -q "define('DB_PASSWORD', 'p@ss\\\\'w\"o\$rd\`x\\\\\\\\y');" "$OUT_DIR/plai
   && echo "ok   password escaped for PHP" || { echo "FAIL password escaping in wp-config.php"; fail=1; }
 grep -q 'password="p@ss'"'"'w\\"o\$rd`x\\\\y"' "$OUT_DIR/plain.sh" \
   && echo "ok   password escaped for my.cnf" || { echo "FAIL password escaping in my.cnf"; fail=1; }
-grep -q 'ErrorLog ${APACHE_LOG_DIR}/' "$OUT_DIR/plain.sh" \
-  && echo "ok   Apache log variable kept literal" || { echo "FAIL APACHE_LOG_DIR"; fail=1; }
+grep -q 'try_files $uri $uri/ /index.php?$args;' "$OUT_DIR/plain.sh" \
+  && echo "ok   nginx variables kept literal" || { echo "FAIL nginx try_files"; fail=1; }
+grep -q 'fastcgi_pass unix:/run/php/php8.5-fpm.sock;' "$OUT_DIR/plain.sh" && ! grep -q 'apache2' "$OUT_DIR/plain.sh" \
+  && echo "ok   nginx + php-fpm, no Apache" || { echo "FAIL web server config"; fail=1; }
 grep -q 'latest.tar.gz' "$OUT_DIR/plain.sh" && grep -q 'wordpress-6.7.tar.gz' "$OUT_DIR/ssl.sh" \
   && echo "ok   WordPress download URL" || { echo "FAIL download URL"; fail=1; }
 grep -q 'MYSQLI_CLIENT_SSL' "$OUT_DIR/ssl.sh" && ! grep -q 'MYSQLI_CLIENT_SSL' "$OUT_DIR/plain.sh" \

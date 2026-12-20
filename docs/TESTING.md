@@ -88,7 +88,7 @@ docker inspect $C --format '{{.NetworkSettings.Networks.bridge.IPAddress}}'   # 
 open "http://$C.orb.local/"                                                     # OrbStack only
 ```
 
-You should see the WordPress installation page, which means Apache, PHP and the RDS (MySQL) connection all work. Container IPs are reachable from macOS with OrbStack. With Docker Desktop they aren't: use `docker exec $C curl -sI localhost` instead.
+You should see the WordPress installation page, which means nginx, PHP-FPM and the RDS (MySQL) connection all work. Container IPs are reachable from macOS with OrbStack. With Docker Desktop they aren't: use `docker exec $C curl -sI localhost` instead.
 
 What Floci proves: all 23 AWS resources create, in the right order, with valid references; RDS starts a real MySQL 8 container; the bootstrap script installs WordPress and connects to that database.
 
