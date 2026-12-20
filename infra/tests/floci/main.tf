@@ -2,8 +2,9 @@
 # (https://github.com/floci-io/floci). Run it with scripts/test-floci.sh.
 #
 # What this proves: the module applies end to end, resources wire together,
-# RDS starts a real MySQL container. What it does not prove: real AWS
-# networking (security groups are not enforced) or ALB traffic routing.
+# RDS starts a real MySQL container, and the bootstrap script installs
+# WordPress in an Ubuntu container and connects to it. What it does not prove:
+# real AWS networking (security groups are not enforced) or ALB traffic routing.
 
 terraform {
   required_version = ">= 1.8"
