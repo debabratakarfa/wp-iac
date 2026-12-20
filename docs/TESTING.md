@@ -69,7 +69,7 @@ Keep it running to look around:
 ```bash
 FLOCI_KEEP=1 make floci
 aws --endpoint-url http://localhost:4566 ec2 describe-instances   # AWS CLI, any dummy credentials
-docker rm -f floci   # when you're done (run tofu destroy in infra/tests/floci first)
+docker rm -f floci floci-aws-ui   # when you're done (run tofu destroy in infra/tests/floci first)
 ```
 
 ### Opening WordPress in the browser

@@ -27,6 +27,8 @@ cleanup() {
     if [ "$STARTED_FLOCI" = "1" ]; then
       echo "==> Stopping Floci"
       docker rm -f floci >/dev/null || true
+      # Floci starts its web console as a separate container
+      docker rm -f floci-aws-ui >/dev/null 2>&1 || true
     fi
   fi
 }
