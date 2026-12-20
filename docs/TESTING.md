@@ -72,9 +72,27 @@ aws --endpoint-url http://localhost:4566 ec2 describe-instances   # AWS CLI, any
 docker rm -f floci   # when you're done (run tofu destroy in infra/tests/floci first)
 ```
 
-What Floci proves: all 23 AWS resources create, in the right order, with valid references, and RDS starts a real MySQL 8 container.
+### Opening WordPress in the browser
 
-What it doesn't prove: security groups aren't enforced, ALB traffic routing isn't confirmed, and the EC2 "instance" is a container, so the bootstrap script isn't a reliable test there. The Canonical AMI lookup is skipped by passing a fixed `ami_id`.
+Floci runs the EC2 instance as an `ubuntu:24.04` container (the test passes `ami_id = "ami-ubuntu2404-amd64"`) and runs the real bootstrap script in it. Installing packages takes about 3–5 minutes after `apply`. Follow it with:
+
+```bash
+C=$(docker ps --filter name=floci-aws-ec2 --format '{{.Names}}')
+docker exec $C tail -f /var/log/cloud-init-output.log   # wait for "WordPress bootstrap completed."
+```
+
+Then open the server directly (the ALB URL in the outputs is not routable locally):
+
+```bash
+docker inspect $C --format '{{.NetworkSettings.Networks.bridge.IPAddress}}'   # open http://<that IP>/
+open "http://$C.orb.local/"                                                     # OrbStack only
+```
+
+You should see the WordPress installation page, which means Apache, PHP and the RDS (MySQL) connection all work. Container IPs are reachable from macOS with OrbStack. With Docker Desktop they aren't: use `docker exec $C curl -sI localhost` instead.
+
+What Floci proves: all 23 AWS resources create, in the right order, with valid references; RDS starts a real MySQL 8 container; the bootstrap script installs WordPress and connects to that database.
+
+What it doesn't prove: security groups aren't enforced, the ALB doesn't route traffic, and the "instance" is a container without systemd, so the real Ubuntu AMI, cloud-init and service startup on boot aren't tested. The Canonical AMI lookup is skipped by passing a fixed `ami_id`.
 
 Floci only emulates AWS. There is no equivalent emulator for Google Cloud or Linode, so for those two the mock-provider tests are the local safety net.
 

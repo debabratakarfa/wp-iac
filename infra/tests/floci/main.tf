@@ -54,7 +54,7 @@ module "aws" {
   db_user              = "wpadmin"
   db_password          = "local-floci-password"
   wordpress_version    = "latest"
-  ami_id               = "ami-0123456789abcdef0" # skip the Canonical AMI lookup
+  ami_id               = "ami-ubuntu2404-amd64" # Floci runs this as an ubuntu:24.04 container
 }
 
 output "wordpress_url" {

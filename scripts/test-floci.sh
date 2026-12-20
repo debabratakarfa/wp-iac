@@ -15,7 +15,7 @@ IMAGE="${FLOCI_IMAGE:-floci/floci:latest}"
 STARTED_FLOCI=0
 
 if ! docker info >/dev/null 2>&1; then
-  echo "Docker is not running. Start Docker Desktop and try again." >&2
+  echo "Docker is not running. Start Docker Desktop or OrbStack (orb start) and try again." >&2
   exit 1
 fi
 

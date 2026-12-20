@@ -130,6 +130,11 @@ EOF
 a2dissite 000-default
 a2ensite wordpress
 apache2ctl configtest
-systemctl restart apache2
+if [ -d /run/systemd/system ]; then
+  systemctl restart apache2
+else
+  # No systemd (e.g. the Floci emulator runs the server as a container)
+  apache2ctl -k restart || apache2ctl start
+fi
 
 echo "WordPress bootstrap completed."
